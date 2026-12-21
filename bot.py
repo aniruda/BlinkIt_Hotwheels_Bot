@@ -848,39 +848,101 @@ def fmt(p):
     return f"{p['name']}  {meta}  [{s}]"
 
 
-def _fmt_html_line(cfg, p, why=None):
+def _short_name(name):
+    """Trim repetitive Hot Wheels boilerplate for cleaner minimalist Telegram labels."""
+    s = (name or "").strip()
+    s = re.sub(r"^Hot\s+Wheels\s+", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*&\s*\d+\s+1:64\s+Scale\s+Die[\s-]?Cast\s+Cars?$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+1:64\s+Scale\s+Die[\s-]?Cast\s+Cars?$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+Die[\s-]?Cast\s+Cars?$", "", s, flags=re.IGNORECASE)
+    return s.strip() or (name or "").strip()
+
+
+_TAG_CLEAN = {
+    "💎 STH/RARE": "STH",
+    "💎 CHASE/LTD": "Chase",
+    "🏆 TREASURE HUNT": "Treasure Hunt",
+    "⭐ PREMIUM": "Premium",
+    "🇯🇵 JDM": "JDM",
+    "🇪🇺 EURO/EXOTIC": "Euro",
+    "🏁 RACE/LIVERY": "Race",
+    "🎬 POP CULTURE": "Pop Culture",
+    "💪 MUSCLE/US": "Muscle",
+    "🚙 OFFROAD": "Offroad",
+    "😄 TOONED": "Tooned",
+    "🕰 VINTAGE": "Vintage",
+    "📦 MULTI/SET": "Set",
+    "🎲 RANDOM PICK": "Mystery",
+    "⚪ FANTASY": "Fantasy",
+}
+
+
+def _short_tags(product):
+    col = product.get("collector") or {}
+    tags = [_TAG_CLEAN.get(t, t) for t in col.get("tags", [])]
+    return " · ".join(dict.fromkeys(tags))
+
+
+def _fmt_stock_line(cfg, p):
     esc = html.escape
-    name = esc(p["name"])
+    label = esc(_short_name(p["name"]))
     url = p.get("url")
-    title = f'<a href="{esc(url)}">{name}</a>' if url else f"<b>{name}</b>"
-    parts = []
-    if p.get("priority"):
-        parts.append("🔥 PRIORITY")
+    title = f'<a href="{esc(url)}">{label}</a>' if url else label
+    prefix = "🔥 " if p.get("priority") else ""
+    bits = []
     if p.get("price"):
-        parts.append(esc(p["price"]))
-    if p.get("discount_pct", 0) >= 5 and p.get("mrp_num"):
-        parts.append(f"🏷 {p['discount_pct']}% off ₹{esc(str(p['mrp_num']))}")
-    if p.get("tier"):
-        parts.append(esc(p["tier"]))
+        bits.append(esc(p["price"]))
+    if p.get("discount_pct", 0) >= 5:
+        bits.append(f"-{p['discount_pct']}%")
+    st = _short_tags(p)
+    if st:
+        bits.append(f"<i>{esc(st)}</i>")
     inv = p.get("inventory")
-    low_thr = int(cfg.get("low_stock_threshold", 2))
+    if inv is not None and inv <= int(cfg.get("low_stock_threshold", 2)):
+        bits.append(f"{inv} left")
+    meta = " · ".join(bits)
+    return f"• {prefix}{title}" + (f" — {meta}" if meta else "")
+
+
+def _fmt_html_line(cfg, p, why=None, include_lookup=True):
+    esc = html.escape
+    label = esc(_short_name(p["name"]))
+    url = p.get("url")
+    title = f'<a href="{esc(url)}"><b>{label}</b></a>' if url else f"<b>{label}</b>"
+    if p.get("priority"):
+        title = "🔥 " + title
+    meta = []
+    if p.get("price"):
+        price_bit = esc(p["price"])
+        if p.get("discount_pct", 0) >= 5 and p.get("mrp_num"):
+            price_bit += f" <i>({p['discount_pct']}% off ₹{esc(str(p['mrp_num']))})</i>"
+        meta.append(price_bit)
+    inv = p.get("inventory")
     if inv is not None:
-        if inv <= low_thr:
-            parts.append(f"⚠️ Only {inv} left!")
-        else:
-            parts.append(f"Qty: {inv}")
-    if p.get("eta"):
-        parts.append(esc(p["eta"]))
+        meta.append(f"<b>{inv} left</b>" if inv <= int(cfg.get("low_stock_threshold", 2)) else f"Qty {inv}")
+    if p.get("eta") and p["eta"].lower() != "earliest":
+        meta.append(esc(p["eta"]))
     if why:
-        parts.append(esc(why))
-    meta = " · ".join(parts)
+        meta.append(esc(why.capitalize()))
+
+    lines = [title]
+    if meta:
+        lines.append(" · ".join(meta))
+
     col = p.get("collector") or {}
-    col_line = ""
-    if col.get("verdict"):
-        tags_str = " ".join(esc(t) for t in col.get("tags", []))
-        col_line = f"\n  <i>{esc(col['verdict'])}</i>" + (f" ({tags_str})" if tags_str else "")
-    lookup = f' · <a href="{esc(_lookup_url(p))}">🔍 Check TH/Value</a>'
-    return (f"• {title}\n  {meta}{col_line}{lookup}" if meta else f"• {title}{col_line}{lookup}")
+    st = _short_tags(p)
+    verdict = (col.get("verdict") or "").split(" ", 1)[-1] if col.get("verdict") else ""
+    if st and verdict and st.lower() != verdict.lower() and st not in ("Fantasy", "Set"):
+        lines.append(f"<i>{esc(st)} · {esc(verdict)}</i>")
+    elif st:
+        lines.append(f"<i>{esc(st)}</i>")
+
+    if include_lookup:
+        links = [f'<a href="{esc(_lookup_url(p))}">Check rarity →</a>']
+        if url:
+            links.append(f'<a href="{esc(url)}">Open Blinkit →</a>')
+        lines.append("  ·  ".join(links))
+    return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------
@@ -988,7 +1050,7 @@ def send_alerts(cfg, title, lines, call=True, html_body=None, photo_url=None,
             ok_any = True
             if priority and tg.get("priority_repeat_alert", True):
                 time.sleep(2)
-                send_telegram_html(cfg, f"🚨 <b>PRIORITY DROP REMINDER</b>\n{html.escape(title)}")
+                send_telegram_html(cfg, f"🔥 <b>Reminder</b> · {html.escape(title)}")
 
     tw = a.get("twilio", {})
     if tw.get("enabled"):
@@ -1044,7 +1106,7 @@ def send_alerts(cfg, title, lines, call=True, html_body=None, photo_url=None,
 def _build_stock_reply(cfg, runtime):
     latest = runtime.get("latest", {})
     if not latest:
-        return "⏳ Still waiting for the first check to finish..."
+        return "Waiting for the first scan to finish…"
     chunks = []
     for addr in cfg["addresses"]:
         name = addr["name"]
@@ -1059,11 +1121,11 @@ def _build_stock_reply(cfg, runtime):
                 x["name"],
             ),
         )
-        header = f"<b>📍 {html.escape(name)}</b> — {len(in_stock)} in stock"
+        header = f"<b>📍 {html.escape(name)}</b> · {len(in_stock)} in stock"
         if not in_stock:
-            chunks.append(f"{header}\n  (none currently)")
+            chunks.append(f"{header}\n<i>None right now</i>")
         else:
-            lines = [_fmt_html_line(cfg, p) for p in in_stock[:20]]
+            lines = [_fmt_stock_line(cfg, p) for p in in_stock[:30]]
             chunks.append(header + "\n" + "\n".join(lines))
     return "\n\n".join(chunks)
 
@@ -1072,74 +1134,65 @@ def _build_status_reply(cfg, state, runtime):
     meta = get_meta(state)
     up_secs = int(time.time() - runtime["started_at"])
     hrs, rem = divmod(up_secs, 3600)
-    mins, secs = divmod(rem, 60)
-    paused = "⏸ PAUSED" if meta.get("paused") else "▶️ ACTIVE"
-    lines = [
-        f"<b>Hot Wheels Bot Status</b> — {paused}",
-        f"Uptime: {hrs}h {mins}m {secs}s",
-        f"Checks run: {runtime['checks']} (errors: {runtime['errors']})",
-        f"Drops logged (24h): {count_history_since(24)}",
-        f"Poll interval: {cfg.get('poll_interval_seconds', 45)}s (+0-{cfg.get('jitter_seconds', 10)}s jitter)",
-    ]
+    mins, _ = divmod(rem, 60)
+    badge = "⏸ Paused" if meta.get("paused") else "🟢 Active"
     mp = effective_max_price(cfg, state)
-    lines.append(f"Max price filter: {'₹' + str(mp) if mp and float(mp) > 0 else 'off'}")
+    cap_str = f"Max ₹{mp}" if mp and float(mp) > 0 else "No price cap"
     qh = cfg.get("quiet_hours")
-    if qh and len(qh) == 2:
-        qstate = "ACTIVE (non-priority muted)" if is_quiet_hours(cfg) else "inactive"
-        lines.append(f"Quiet hours: {int(qh[0]):02d}:00–{int(qh[1]):02d}:00 ({qstate})")
+    qh_str = f" · Quiet {int(qh[0]):02d}–{int(qh[1]):02d}" if (qh and len(qh) == 2) else ""
+    lines = [
+        f"<b>{badge}</b> · {hrs}h {mins}m",
+        f"Checks: {runtime['checks']} ({runtime['errors']} errors) · Drops 24h: {count_history_since(24)}",
+        f"Filters: {cap_str}{qh_str}",
+        "",
+    ]
     for addr in cfg["addresses"]:
         name = addr["name"]
         ts = runtime.get("last_ok", {}).get(name)
         ago = f"{int(time.time() - ts)}s ago" if ts else "pending"
         cnt = len(runtime.get("latest", {}).get(name, {}))
-        lines.append(f"• <b>{html.escape(name)}</b>: {cnt} listed, last check {ago}")
+        lines.append(f"• <b>{html.escape(name)}</b> — {cnt} in stock · {ago}")
     return "\n".join(lines)
 
 
 def _build_history_reply():
     rows = read_recent_history(10)
     if not rows:
-        return "📜 No restock history recorded yet."
-    lines = ["<b>📜 Recent Stock Events</b>"]
+        return "<b>Recent Activity</b>\n<i>No stock changes logged yet.</i>"
+    lines = ["<b>Recent Activity</b>", ""]
     for r in reversed(rows):
         star = "🔥 " if r.get("priority") == "yes" else ""
-        nm = html.escape(r.get("name", ""))
+        nm = html.escape(_short_name(r.get("name", "")))
         url = r.get("url", "")
         label = f'<a href="{html.escape(url)}">{nm}</a>' if url else nm
-        qty = f" (qty {r['inventory']})" if r.get("inventory") else ""
-        lines.append(f"• {star}{label}\n  {html.escape(r.get('timestamp', '')[5:16])} · "
-                     f"{html.escape(r.get('address', ''))} · {html.escape(r.get('event', ''))} · "
-                     f"{html.escape(r.get('price', ''))}{qty}")
+        price = f" — {html.escape(r['price'])}" if r.get("price") else ""
+        when = html.escape(r.get("timestamp", "")[11:16])
+        ev = html.escape((r.get("event", "")).capitalize())
+        lines.append(f"• {star}{label}{price}\n  <i>{html.escape(r.get('address', ''))} · {ev} · {when}</i>")
     return "\n".join(lines)
 
 
 def _build_guide_reply():
     return (
-        "<b>🎓 Quick Hot Wheels Collector Guide</b>\n\n"
-        "<b>What makes a car rare / valuable?</b>\n"
-        "• 💎 <b>Super Treasure Hunt (STH):</b> Ultra-rare! Shiny metallic <i>Spectraflame</i> paint, "
-        "<b>rubber tires</b> (Real Riders), tiny <b>TH</b> decal on car, and a <b>gold flame</b> "
-        "printed behind the car on the cardboard.\n"
-        "• 🏆 <b>Treasure Hunt (TH):</b> Uncommon mainline with a small <b>flame-in-circle</b> logo "
-        "hidden on the car (standard plastic wheels).\n"
-        "• 💎 <b>Chase (0/5) / ZAMAC:</b> Special black/bare-metal limited variants in Premium sets.\n"
-        "• ⭐ <b>Premium / Boulevard / Car Culture:</b> Metal base + rubber tires + crisp detail.\n\n"
-        "<b>What collectors hunt most in India:</b>\n"
-        "• 🇯🇵 <b>JDM:</b> Nissan Skyline GT-R, Toyota Supra, Mazda RX-7, Honda Civic/NSX, Datsun\n"
-        "• 🇪🇺 <b>Euro/Exotic:</b> Porsche, Ferrari, Lamborghini, McLaren, BMW, Mercedes\n"
-        "• 🏁 <b>Race/Livery:</b> F1, GT3, Liberty Walk (LBWK), Gulf/HKS\n"
-        "• 🎬 <b>Pop Culture:</b> Fast & Furious, Batmobile, Back to the Future\n"
-        "• 🕰 <b>Vintage:</b> Classic '50s–'90s models & Heritage editions\n"
-        "• ⚪ <b>Fantasy:</b> Original Mattel designs (e.g. Dessert Drifter) — common, easy to find, "
-        "fun for kids unless it's a TH!\n\n"
-        "<b>Blinkit tip:</b> Online titles don't always show if a car is a hidden TH/STH—always inspect "
-        "the card & wheels on delivery (and check for creased cardboard if keeping it sealed)."
+        "<b>Collector Cheat-Sheet</b>\n\n"
+        "<b>Rarity</b>\n"
+        "• <b>STH</b> — Metallic paint, rubber tires, gold flame behind car\n"
+        "• <b>TH</b> — Small flame-in-circle logo hidden on car\n"
+        "• <b>Chase / ZAMAC</b> — Rare 0/5 black or bare-metal variants\n"
+        "• <b>Premium</b> — Metal base, rubber tires, richer detail\n\n"
+        "<b>Most Wanted</b>\n"
+        "• <b>JDM</b> — Skyline, Supra, RX-7, Civic, NSX, Datsun\n"
+        "• <b>Euro</b> — Porsche, Ferrari, Lamborghini, McLaren, BMW\n"
+        "• <b>Race</b> — F1, GT3, LBWK, Gulf, HKS\n"
+        "• <b>Pop Culture</b> — Fast &amp; Furious, Batmobile, DeLorean\n"
+        "• <b>Fantasy</b> — Original Mattel designs (common unless TH)\n\n"
+        "<i>Always check the physical wheels &amp; cardboard on delivery — Blinkit titles don't show hidden TH/STH cars.</i>"
     )
 
 
 def _build_stats_reply():
     if not HISTORY_FILE.exists():
-        return "📊 No history recorded yet — stats will appear after drops are detected."
+        return "<b>Store Insights</b>\n<i>No history yet — check back after the first drop.</i>"
     by_addr, by_hour, by_event = {}, {}, {}
     total_drops = priority_drops = 0
     try:
@@ -1160,51 +1213,44 @@ def _build_stats_reply():
     except Exception as e:
         return f"Could not read history.csv: {html.escape(str(e))}"
     if total_drops == 0 and not by_event:
-        return "📊 history.csv is empty — check back after your first stock change."
+        return "<b>Store Insights</b>\n<i>No stock changes logged yet.</i>"
     lines = [
-        "<b>📊 Dark Store Restock Stats</b>",
-        f"Total alertable events: {total_drops} (🔥 priority: {priority_drops})",
+        "<b>Store Insights</b>",
+        f"Drops: {total_drops} total ({priority_drops} priority)",
     ]
-    if by_event:
-        ev_str = ", ".join(f"{html.escape(k)}: {v}" for k, v in sorted(by_event.items()))
-        lines.append(f"By event: {ev_str}")
     if by_addr:
-        addr_str = ", ".join(f"{html.escape(k)}: {v}" for k, v in sorted(by_addr.items(), key=lambda x: -x[1]))
-        lines.append(f"By address: {addr_str}")
+        addr_str = " · ".join(f"{html.escape(k)} ({v})" for k, v in sorted(by_addr.items(), key=lambda x: -x[1]))
+        lines.append(f"Stores: {addr_str}")
     if by_hour:
         top_hrs = sorted(by_hour.items(), key=lambda x: -x[1])[:4]
-        hr_str = ", ".join(f"{h}:00 ({c})" for h, c in top_hrs)
-        lines.append(f"Peak restock hours: {hr_str}")
+        hr_str = " · ".join(f"{h}:00 ({c})" for h, c in top_hrs)
+        lines.append(f"Peak hours: {hr_str}")
     return "\n".join(lines)
 
 
 def _build_watchlist_reply(cfg, state):
     kws = effective_wishlist(cfg, state)
     if not kws:
-        return "📝 Your watchlist is empty. Add one with <code>/watch porsche</code>"
+        return "<b>Watchlist</b>\n<i>Empty — add one with</i> <code>/watch porsche</code>"
     return (
-        f"<b>🔥 Active Watchlist ({len(kws)} keywords)</b>\n"
-        + ", ".join(f"<code>{html.escape(k)}</code>" for k in kws)
-        + "\n\nUse <code>/watch word</code> or <code>/unwatch word</code> to edit live."
+        f"<b>Watchlist</b> · {len(kws)} keywords\n"
+        + " · ".join(html.escape(k) for k in kws)
+        + "\n\n<i>Edit:</i> <code>/watch word</code> · <code>/unwatch word</code>"
     )
 
 
 def _build_help_reply():
     return (
-        "<b>🏎️ Hot Wheels Bot Commands</b>\n"
-        "/stock — Currently in-stock cars with rarity tags\n"
-        "/guide — Beginner's guide to rare Hot Wheels\n"
-        "/status — Uptime, check stats & filters\n"
-        "/history — Last 10 stock events\n"
-        "/stats — Peak restock hours & store analytics\n"
-        "/watchlist — Show priority keywords\n"
-        "/watch <i>word</i> — Add keyword to watchlist\n"
-        "/unwatch <i>word</i> — Remove keyword from watchlist\n"
-        "/maxprice <i>₹</i> — Cap max price (0 = no cap)\n"
-        "/pause — Mute stock alerts (keeps tracking)\n"
-        "/resume — Turn stock alerts back on\n"
-        "/ping — Quick alive check\n"
-        "/help — Show this menu"
+        "<b>Commands</b>\n"
+        "/stock — In-stock cars right now\n"
+        "/history — Recent drops &amp; sold-outs\n"
+        "/stats — Peak restock hours\n"
+        "/status — Bot health &amp; filters\n"
+        "/watchlist — Priority keywords\n"
+        "/watch <i>word</i> · /unwatch <i>word</i>\n"
+        "/maxprice <i>₹</i> — Price cap (0 = off)\n"
+        "/pause · /resume — Mute alerts\n"
+        "/guide — Collector cheat-sheet"
     )
 
 
@@ -1268,7 +1314,7 @@ async def telegram_command_loop(cfg, state, runtime):
                 cmd = text.split()[0].split("@")[0].lower()
                 log.info("Telegram command received: %s", cmd)
                 if cmd == "/ping":
-                    reply = "🏓 Pong! Hot Wheels bot is running."
+                    reply = "🟢 Online."
                 elif cmd in ("/help", "/start"):
                     reply = _build_help_reply()
                 elif cmd == "/stock":
@@ -1333,11 +1379,11 @@ async def telegram_command_loop(cfg, state, runtime):
                 elif cmd == "/pause":
                     meta["paused"] = True
                     save_state(state)
-                    reply = "⏸ Stock alerts paused. I'll keep tracking silently—send /resume anytime."
+                    reply = "⏸ Alerts paused · Tracking continues silently.\nSend /resume anytime."
                 elif cmd == "/resume":
                     meta["paused"] = False
                     save_state(state)
-                    reply = "▶️ Stock alerts resumed!"
+                    reply = "🟢 Alerts resumed."
                 else:
                     reply = "Unknown command. Try /help"
                 await asyncio.to_thread(send_telegram_html, cfg, reply, None, True)
@@ -1366,7 +1412,7 @@ async def daily_digest_loop(cfg, state, runtime):
             if now_dt.hour >= hour and meta.get("last_digest_date") != today:
                 meta["last_digest_date"] = today
                 save_state(state)
-                summary = "<b>☀️ Daily Hot Wheels Bot Digest</b>\n" + _build_status_reply(cfg, state, runtime)
+                summary = "<b>Daily Summary</b>\n\n" + _build_status_reply(cfg, state, runtime)
                 await asyncio.to_thread(send_telegram_html, cfg, summary, None, True)
                 log.info("Daily digest sent for %s", today)
             await asyncio.sleep(60)
@@ -1568,13 +1614,18 @@ async def watch_address(cfg, checker, state, runtime, addr, once, interval, jitt
                     + (f"\n  {p['url']}" if p.get("url") else "")
                     for p, why in new
                 ][:15]
-                prefix = "🔥 PRIORITY! " if has_priority else "🏎️ "
-                title = f"{prefix}Hot Wheels on Blinkit at {name}! {len(new)} new"
-                html_lines = [_fmt_html_line(cfg, p, why=why) for p, why in new[:15]]
-                if len(new) > 15:
-                    html_lines.append(f"<i>...and {len(new) - 15} more</i>")
-                search_link = f'<a href="{BLINKIT}/s/?q=hot%20wheels">Open Blinkit Search</a>'
-                html_body = f"<b>{html.escape(title)}</b>\n\n" + "\n\n".join(html_lines) + f"\n\n{search_link}"
+                prefix = "🔥 " if has_priority else ""
+                if len(new) == 1:
+                    ev_label = new[0][1].capitalize()
+                    title = f"{prefix}{name} · {ev_label}"
+                    html_body = f"<b>{html.escape(title)}</b>\n\n" + _fmt_html_line(cfg, new[0][0], include_lookup=True)
+                else:
+                    title = f"{prefix}{name} · {len(new)} updates"
+                    html_lines = [_fmt_html_line(cfg, p, why=why, include_lookup=False) for p, why in new[:15]]
+                    if len(new) > 15:
+                        html_lines.append(f"<i>+{len(new) - 15} more</i>")
+                    search_link = f'<a href="{BLINKIT}/s/?q=hot%20wheels">Open Blinkit →</a>'
+                    html_body = f"<b>{html.escape(title)}</b>\n\n" + "\n\n".join(html_lines) + f"\n\n{search_link}"
 
                 # Send photo when a single drop has an image (or first priority drop)
                 photo_url = None
@@ -1646,9 +1697,9 @@ def main():
     cfg = load_config()
     if args.test_alert:
         test_html = (
-            "<b>🏎️ Test alert from your Hot Wheels bot</b>\n\n"
-            "If you got this, rich HTML alerts are working!\n"
-            "Try sending /help to see interactive commands."
+            "<b>Test Alert</b>\n\n"
+            "Telegram notifications are working.\n"
+            "<i>Send /stock or /help anytime.</i>"
         )
         send_alerts(cfg, "Test alert from your Hot Wheels bot",
                     ["If you got this, alerts work."], html_body=test_html)
