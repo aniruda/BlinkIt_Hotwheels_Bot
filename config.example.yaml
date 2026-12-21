@@ -1,0 +1,77 @@
+# =====================================================================
+#  Blinkit Hot Wheels bot - settings
+#  Copy this file to config.yaml, then change every line marked  <-- CHANGE
+#  Keep the indentation exactly as it is (spaces, not tabs).
+# =====================================================================
+
+# What to search for on Blinkit. A product counts if its name contains
+# any of the "must_contain" words (case-insensitive).
+search_queries:
+  - "hot wheels"
+must_contain:
+  - "hot wheels"
+  - "hotwheels"
+
+# Only watch products whose name also has one of these words.
+# "die cast" keeps single cars and skips track sets / playsets.
+# Delete these 3 lines to watch every Hot Wheels product.
+only_if_name_has:
+  - "die cast"
+  - "diecast"
+
+# OPTIONAL: specific cars you really want. Paste the Blinkit product link
+# (open the car on blinkit.com and copy the address bar). The bot opens each
+# page at every address and alerts the moment it becomes buyable.
+# Remove the "# " at the start of a line to turn it on. Leave as is if not needed.
+watch_urls:
+  # - "https://blinkit.com/prn/PASTE-PRODUCT-LINK-HERE/prid/0000000"     # <-- CHANGE (optional)
+
+# Your delivery addresses (1 to 3 work well). Blinkit picks the store by exact
+# location, so use the exact spot of your building:
+#   Google Maps on a PC: right-click your building -> click the numbers at the top
+#   (they're copied as "lat, lon"). On a phone: long-press the spot.
+addresses:
+  - name: "Home"            # <-- CHANGE: any label, shown in the alert
+    lat: 0.0                # <-- CHANGE: first number from Google Maps
+    lon: 0.0                # <-- CHANGE: second number from Google Maps
+  # - name: "Office"        # remove the "# " on these 3 lines to add a 2nd address
+  #   lat: 0.0
+  #   lon: 0.0
+  # - name: "Parents"
+  #   lat: 0.0
+  #   lon: 0.0
+
+# How often each address is checked, in seconds (all addresses are checked at
+# the same time). 45s = a restock reaches you within about a minute.
+# Going lower makes Blinkit more likely to block your home internet. Don't go below 30.
+poll_interval_seconds: 45
+jitter_seconds: 10
+
+# A car must stay "out of stock" this long before its return counts as a restock.
+# Filters out cars that flicker (e.g. the last unit sitting in someone's cart).
+min_out_of_stock_minutes: 15
+
+# ---------- Alerts: turn on at least one ----------
+alerts:
+  # Telegram: free, instant, reliable. RECOMMENDED. Setup steps are in README.md.
+  telegram:
+    enabled: true
+    bot_token: "PASTE_YOUR_BOT_TOKEN"     # <-- CHANGE: from @BotFather
+    chat_id: "PASTE_YOUR_CHAT_ID"         # <-- CHANGE: from @userinfobot
+
+  # WhatsApp + phone call via Twilio (paid, a few rupees per alert).
+  twilio:
+    enabled: false
+    account_sid: ""
+    auth_token: ""
+    your_number: "+91XXXXXXXXXX"
+    whatsapp: true
+    whatsapp_from: "whatsapp:+14155238886"   # Twilio sandbox number, or your approved sender
+    call: true                               # real phone call that reads the alert out loud
+    call_from: "+1XXXXXXXXXX"                # your Twilio voice number
+
+  # WhatsApp via CallMeBot (free, personal use; sign-ups are sometimes paused).
+  callmebot:
+    enabled: false
+    phone: "+91XXXXXXXXXX"
+    apikey: ""

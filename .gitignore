@@ -1,0 +1,7 @@
+config.yaml
+state.json
+bot.log
+dumps/
+venv/
+__pycache__/
+config.yaml
