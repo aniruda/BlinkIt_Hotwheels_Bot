@@ -1,7 +1,10 @@
 config.yaml
 state.json
+state.json.tmp
+history.csv
+bot.pid
 bot.log
+bot.log.*
 dumps/
 venv/
 __pycache__/
-config.yaml
