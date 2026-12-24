@@ -12,12 +12,69 @@ must_contain:
   - "hot wheels"
   - "hotwheels"
 
-# Only watch products whose name also has one of these words.
-# "die cast" keeps single cars and skips track sets / playsets.
-# Delete these 3 lines to watch every Hot Wheels product.
-only_if_name_has:
-  - "die cast"
-  - "diecast"
+# Optional positive filter: keep only products whose name has one of these words.
+# Commented out so single cars without "die cast" in the title are still caught;
+# pure track/playsets are skipped by exclude_keywords below.
+# only_if_name_has:
+#   - "die cast"
+#   - "diecast"
+
+# Skip products whose name contains any of these words (case-insensitive).
+# Never skips links listed in watch_urls.
+exclude_keywords:
+  - "track set"
+  - "playset"
+  - "launcher"
+  - "stunt set"
+  - "race track"
+  - "color reveal"
+  - "colour reveal"
+
+# Price filters & tiers (in INR). Set max_price to 0 (or remove) for no cap.
+# You can also change max_price live from Telegram with /maxprice 250 (or /maxprice 0).
+max_price: 0
+mainline_max_price: 250
+premium_max_price: 999
+low_stock_threshold: 2
+
+# Fresh-case & price-drop alert sensitivity.
+qty_jump_alert_min: 3
+min_price_drop_inr: 20
+
+# Quiet hours [start_hour, end_hour] in 24h local time (e.g. [1, 7] = 1 AM to 7 AM).
+# Non-priority alerts arrive silently during quiet hours; PRIORITY drops still ring!
+# Set to null to disable.
+quiet_hours: [1, 7]
+
+# Priority / Wishlist keywords (whole-word matching).
+# Matching cars get a 🔥 PRIORITY tag in Telegram alerts.
+# You can also add/remove keywords live from Telegram with /watch and /unwatch.
+wishlist_keywords:
+  - "porsche"
+  - "nissan"
+  - "skyline"
+  - "gt3"
+  - "gt-r"
+  - "gtr"
+  - "ferrari"
+  - "lamborghini"
+  - "mclaren"
+  - "supra"
+  - "bugatti"
+  - "pagani"
+  - "bmw"
+  - "mercedes"
+  - "f1"
+  - "formula"
+  - "treasure hunt"
+  - "th"
+  - "sth"
+  - "premium"
+  - "boulevard"
+  - "fast & furious"
+
+# Daily health digest hour (0-23, local time). Set to null to disable.
+daily_digest_hour: 9
 
 # OPTIONAL: specific cars you really want. Paste the Blinkit product link
 # (open the car on blinkit.com and copy the address bar). The bot opens each
@@ -58,6 +115,9 @@ alerts:
     enabled: true
     bot_token: "PASTE_YOUR_BOT_TOKEN"     # <-- CHANGE: from @BotFather
     chat_id: "PASTE_YOUR_CHAT_ID"         # <-- CHANGE: from @userinfobot
+    send_photos: true                     # send product photo for single/priority drops
+    commands_enabled: true                # enable /stock, /guide, /watch, /stats, etc.
+    priority_repeat_alert: true           # send a second reminder ping for PRIORITY drops
 
   # WhatsApp + phone call via Twilio (paid, a few rupees per alert).
   twilio:

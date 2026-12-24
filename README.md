@@ -1,13 +1,48 @@
 # Blinkit Hot Wheels stock alert bot
 
-Watches Blinkit for Hot Wheels die-cast cars at your delivery addresses and sends you a
-**Telegram message** when a car **newly arrives** or **comes back in stock**. It checks each
-address about once a minute, 24/7.
+Watches Blinkit for Hot Wheels die-cast cars at your delivery addresses and sends you rich
+**Telegram alerts** (direct links, product photos, stock counts, collector rarity tags, price
+tiers, and interactive commands) when a car **newly arrives**, **comes back in stock**, gets a
+**fresh case restock**, or **drops in price**. Checks each address about once a minute, 24/7.
 
 > **It must run on a computer at home in India** (an old laptop, a PC that stays on, or a
 > Raspberry Pi). Blinkit blocks cloud servers and foreign internet connections.
 > For personal use only. Keep the polling speed at 45 seconds or slower so you don't load
 > Blinkit's servers or get your home internet blocked.
+
+---
+
+## Features
+
+- **Rich Telegram Alerts (HTML + Photos):** Direct clickable Blinkit product links (`prid`),
+  product photos via `sendPhoto` for single/priority drops, safe HTML chunking for long lists,
+  and one-tap **`🔍 Check TH/Value`** lookup links.
+- **Exact Stock & Deal Detection:** Extracts `inventory` counts (`⚠️ Only 1 left!`), delivery
+  ETA, MRP vs. selling price discounts (`🏷 X% off`), **fresh-case quantity jumps**
+  (`qty_jump_alert_min`), and **price drops** (`min_price_drop_inr`).
+- **Beginner-Friendly Collector Tags:** Automatically tags cars (`💎 STH/RARE`,
+  `💎 CHASE/LTD`, `🏆 TREASURE HUNT`, `⭐ PREMIUM`, `🇯🇵 JDM`, `🇪🇺 EURO/EXOTIC`,
+  `🏁 RACE/LIVERY`, `🎬 POP CULTURE`, `💪 MUSCLE/US`, `🕰 VINTAGE`, `🎲 RANDOM PICK`,
+  `⚪ FANTASY`) with strict word-boundary matching and a demand verdict.
+- **Interactive Telegram Commands:** Manage and inspect the bot right from your phone
+  (strictly locked to your configured `chat_id`):
+  - `/stock` — currently in-stock cars sorted by collector score, with links & tags
+  - `/guide` — pocket guide explaining STH, TH, Chase, JDM, Fantasy & Blinkit tips
+  - `/status` — uptime, check/error counts, active filters & last scan per address
+  - `/history` — last 10 stock events from `history.csv`
+  - `/stats` — peak restock hours, drops per address & priority breakdown
+  - `/watchlist` · `/watch <word>` · `/unwatch <word>` — edit priority keywords live
+  - `/maxprice <₹>` — cap max price live (`0` clears the cap)
+  - `/pause` · `/resume` — mute or unmute alerts while continuing to track
+  - `/ping` · `/help`
+- **Smart Quiet Hours & Daily Digest:** Non-priority alerts arrive silently during
+  `quiet_hours` (default `01:00–07:00`) while `PRIORITY` drops still ring loudly, plus a daily
+  health digest (`daily_digest_hour: 9`).
+- **Windows & Linux 24/7 Reliability:** UTF-8 logging with rotation (`5 MB × 3`), atomic
+  `state.json` saves, single-instance `bot.pid` lock, `history.csv` analytics, and Windows
+  helper scripts (`start_bot.bat`, `stop_bot.bat`, `view_logs.bat`, `install_autostart.ps1`,
+  `uninstall_autostart.ps1`).
+- **Multi-address Support:** Monitor multiple dark stores (e.g. Home + Office) in parallel.
 
 ---
 
@@ -19,11 +54,11 @@ address about once a minute, 24/7.
 | Telegram bot token | `alerts:` → `telegram:` → `bot_token` | Step 3 below (@BotFather) |
 | Telegram chat id | `alerts:` → `telegram:` → `chat_id` | Step 3 below (@userinfobot) |
 | *(optional)* Specific cars to watch | `watch_urls:` | Open the car on blinkit.com, copy the address bar |
+| *(optional)* Filters & quiet hours | `exclude_keywords`, `max_price`, `wishlist_keywords`, `quiet_hours` | Defaults are ready to use; tune in `config.yaml` or live via Telegram |
 | *(optional)* Check speed | `poll_interval_seconds` | Default 45. Don't go below 30. |
 
-Every line you need to edit is marked `# <-- CHANGE` in `config.example.yaml`.
-Nothing personal is stored anywhere else. **Never share your `config.yaml`**: it contains your
-addresses and your Telegram token.
+Every required line is marked `# <-- CHANGE` in `config.example.yaml`.
+Nothing personal is stored anywhere else. **Never share or commit your `config.yaml`**.
 
 ---
 
@@ -31,23 +66,23 @@ addresses and your Telegram token.
 
 ### 1. Install Python and the bot
 
-**Linux (Ubuntu / Raspberry Pi OS):**
-```bash
-sudo apt install -y python3-venv          # tool to create a private Python environment
-cd ~/blinkit-hotwheels-bot                # go to the folder with these files
-python3 -m venv venv                      # create the environment in ./venv
-source venv/bin/activate                  # switch into it (prompt shows "(venv)")
-pip install -r requirements.txt           # install playwright, pyyaml, requests
-python -m playwright install --with-deps chromium   # download headless Chrome + the libraries it needs
-```
-
 **Windows (PowerShell):** install Python 3.10+ from python.org (tick "Add to PATH"), then:
 ```powershell
-cd $HOME\Desktop\blinkit-hotwheels-bot     # go to the folder with these files
-python -m venv venv                        # create a private Python environment
-venv\Scripts\activate                      # switch into it
-pip install -r requirements.txt            # install the libraries
-python -m playwright install chromium      # download headless Chrome
+cd path\to\BlinkIt_Hotwheels_Bot
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python -m playwright install chromium
+```
+
+**Linux (Ubuntu / Raspberry Pi OS):**
+```bash
+sudo apt install -y python3-venv
+cd ~/blinkit-hotwheels-bot
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python -m playwright install --with-deps chromium
 ```
 
 ### 2. Create your config
@@ -55,31 +90,36 @@ python -m playwright install chromium      # download headless Chrome
 cp config.example.yaml config.yaml        # Windows: copy config.example.yaml config.yaml
 nano config.yaml                          # Windows: notepad config.yaml
 ```
-Fill in every line marked `# <-- CHANGE`. Keep the indentation (spaces, not tabs).
+Fill in every line marked `# <-- CHANGE`. Keep indentation as spaces (not tabs).
 
 ### 3. Telegram alerts (free, about 5 minutes)
 1. Install Telegram on your phone and sign up.
-2. Search **@BotFather** (blue tick) → **Start** → send `/newbot` → give it a name and a
-   username ending in `bot`. It replies with a **token** like `7123456789:AAH...`.
-   Put it in `bot_token`. Don't share it with anyone.
-3. Open **your new bot** (tap the `t.me/...` link BotFather sent) and press **Start**.
-   The bot can't message you until you do this.
-4. Search **@userinfobot** (the one with ~600k users, not the ads) → **Start**. It replies with
-   **Id: 123456789**. Put that number in `chat_id`.
-5. Tip: in your bot's chat → tap its name → Notifications → set a loud custom sound.
+2. Search **@BotFather** (blue tick) → **Start** → `/newbot` → pick a name and a username ending
+   in `bot`. Copy the **token** into `bot_token`.
+3. Open **your new bot** and tap **Start**. (The bot can't message you until you do.)
+4. Search **@userinfobot** → **Start** → copy your numeric **Id** into `chat_id`.
+5. Tip: set a loud custom notification tone for your bot's chat so you don't miss drops.
 
 ### 4. Test
 ```bash
-python bot.py --test-alert    # you should get a Telegram message "Test alert from your Hot Wheels bot"
-python bot.py --once          # one check of every address; prints the cars it found
+python bot.py --test-alert    # sends a rich HTML test alert to Telegram
+python bot.py --once          # checks every address once and prints items, qty, tier & tags
 ```
-If `--once` lists Hot Wheels cars with `[IN STOCK]` / `[out of stock]`, it works.
-If the config is missing something, the bot tells you exactly what to fix.
 
 ### 5. Keep it running 24/7
 
-**Linux (recommended): run it as a service.** It starts on boot and restarts itself after a crash.
-Replace `YOURUSER` with your Linux username (run `whoami` to see it) in **all 3 places**:
+**Windows:**
+- Double-click **`start_bot.bat`** to run, **`stop_bot.bat`** to stop, and **`view_logs.bat`**
+  to watch live logs in a dedicated PowerShell window.
+- For automatic startup on login with crash auto-restart, run once in **PowerShell (Admin)**:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File ".\install_autostart.ps1"
+  ```
+  *(Remove later with `.\uninstall_autostart.ps1`.)*
+- Turn off sleep in **Settings → System → Power**.
+
+**Linux (systemd):**
+Replace `YOURUSER` in all 3 places:
 ```bash
 sudo tee /etc/systemd/system/blinkit-bot.service > /dev/null <<'EOF'
 [Unit]
@@ -97,78 +137,53 @@ RestartSec=30
 [Install]
 WantedBy=multi-user.target
 EOF
-sudo systemctl daemon-reload              # make systemd read the new file
-sudo systemctl enable --now blinkit-bot   # start now and on every boot
-systemctl status blinkit-bot              # should say "active (running)"; press q to exit
-```
-
-**Windows:** keep a PowerShell window open running `python bot.py` (with the venv activated),
-and turn off sleep in Settings → System → Power.
-
----
-
-## Everyday commands (Linux service)
-```bash
-systemctl is-active blinkit-bot                 # prints "active" if it's running
-journalctl -u blinkit-bot -f                    # live log (Ctrl+C stops watching; the bot keeps running)
-journalctl -u blinkit-bot -n 30 --no-pager      # last 30 log lines
-journalctl -u blinkit-bot --since today | grep ALERT                     # alerts sent today
-journalctl -u blinkit-bot --since today -o cat | grep -E "STOCK-|store "  # every stock change and why it did/didn't alert
-sudo systemctl restart blinkit-bot              # restart after editing config.yaml or bot.py
-sudo systemctl stop blinkit-bot                 # stop it
-```
-Optional shortcuts. Paste once, then type `botlog`, `botstatus`, etc.:
-```bash
-cat >> ~/.bashrc <<'EOF'
-alias botlog='journalctl -u blinkit-bot -f'
-alias botlast='journalctl -u blinkit-bot -n 30 --no-pager'
-alias botalerts='journalctl -u blinkit-bot --since today --no-pager | grep ALERT'
-alias botchanges='journalctl -u blinkit-bot --since today -o cat | grep -E "STOCK-|store "'
-alias botstatus='systemctl is-active blinkit-bot'
-alias botrestart='sudo systemctl restart blinkit-bot'
-EOF
-source ~/.bashrc
+sudo systemctl daemon-reload
+sudo systemctl enable --now blinkit-bot
+systemctl status blinkit-bot
 ```
 
 ---
 
 ## How it works
-Every ~45-55 seconds, for each address at the same time:
-1. Opens Blinkit in an invisible (headless) Chrome with that address as the delivery location.
-2. Searches "hot wheels" and scrolls until the whole list has loaded.
-3. Keeps only die-cast cars (see `only_if_name_has`), and opens each link in `watch_urls`.
-4. Compares with its memory (`state.json`) and sends a Telegram alert only when a car:
-   - is a **new arrival**: never seen at that address before,
-   - is **back in stock** after being clearly "Out of stock" / "Coming soon" for 15+ minutes, or
-   - is **back** after being missing from the page for 3+ hours.
+Every ~45–55 seconds, for each address in parallel:
+1. Opens Blinkit in headless Chromium with that address as the delivery location.
+2. Searches `"hot wheels"`, intercepts Blinkit's JSON responses (extracting product ID,
+   price, MRP, inventory count, ETA, and image URL), and scrolls until all results load.
+3. Also opens any links in `watch_urls`, filters out excluded playsets/track sets, and
+   attaches collector rarity/category tags.
+4. Compares with `state.json` and sends a Telegram alert when a car:
+   - is a **new arrival**,
+   - is **back in stock** after being out of stock for `min_out_of_stock_minutes` (default 15m),
+   - is **back** after being missing for 3+ hours,
+   - gets a **fresh case quantity jump** (`+3` or more units), or
+   - **drops in price** (≥ ₹20 and ≥ 5%).
 
-It deliberately **does not** alert for:
-- anything already in stock when the bot starts (it learns for the first 10 minutes),
-- cars that flicker in and out of stock for a few minutes (e.g. the last unit in someone's cart),
-- a store closing at night and reopening (it tracks each store's normal size over 24 hours),
-- many cars reappearing at once (page glitch or store restored).
+It deliberately suppresses noise from initial startup (10-minute learning window), brief
+flickers, store closures (24h baseline dip detection), and mass page restorations.
 
-Every decision is logged, e.g.
-`STOCK-BACK after 6 min out of stock -> no alert (shorter than 15 min, treated as a flicker)`.
-
-If 10 checks in a row fail (for example, Blinkit blocking your connection), it sends you a
-Telegram message about it.
+---
 
 ## Files
-| File | What it is | Share it? |
+| File | What it is | Share / commit? |
 |---|---|---|
 | `bot.py` | The bot | yes |
 | `config.example.yaml` | Settings template | yes |
-| `requirements.txt` | Python libraries needed | yes |
+| `requirements.txt` | Python dependencies | yes |
+| `start_bot.bat` / `stop_bot.bat` / `view_logs.bat` | Windows helper scripts | yes |
+| `install_autostart.ps1` / `uninstall_autostart.ps1` | Windows Scheduled Task scripts | yes |
 | `README.md` | This guide | yes |
-| `config.yaml` | **Your** settings: addresses, Telegram token | **no** |
-| `state.json` | The bot's memory of stock at your addresses | **no** |
-| `bot.log` | Log file (contains your address labels) | **no** |
-| `venv/` | Your private Python install | no (everyone creates their own) |
+| `config.yaml` | **Your** addresses & Telegram token | **no** |
+| `state.json` | Bot memory & live Telegram overrides | **no** |
+| `history.csv` | Recorded stock event log | **no** |
+| `bot.log` / `bot.log.*` | Rotating log files | **no** |
+| `bot.pid` | Single-instance lock file | **no** |
+| `venv/` | Local Python environment | no |
+
+---
 
 ## Troubleshooting
-- **`config.yaml needs fixing: ...`**: fill in the lines it lists.
-- **`Telegram failed` / no test message**: check the token and chat id, and that you pressed **Start** in your bot's chat.
-- **`Blinkit blocked this request`**: raise `poll_interval_seconds` (e.g. 90), and make sure you're on home internet in India, not a VPN or cloud server.
-- **`--once` shows 0 cars for an address that has Hot Wheels in the app**: check the lat/lon (first number about 8-37, second about 68-97 for India). If that's right, run `python bot.py --once --dump` and look at the screenshots saved in `dumps/`.
-- **Laptop as a server**: turn off sleep and lid-close suspend, and keep it plugged in. A power cut longer than the battery means missed checks; the service restarts the bot when the laptop boots again.
+- **`config.yaml needs fixing: ...`**: fill in the lines listed.
+- **Telegram `400` / no test message**: verify `bot_token` and `chat_id`, and make sure you pressed **Start** in your bot's chat.
+- **`Bot is already running (PID ...)`**: stop the running instance via `stop_bot.bat` first.
+- **`Blinkit blocked this request`**: raise `poll_interval_seconds` (e.g. 90) and ensure you're on home internet in India (no VPN/cloud server).
+- **`--once` shows 0 cars**: verify your `lat`/`lon` (India: ~8–37, ~68–97). Run `python bot.py --once --dump` to inspect screenshots/JSON in `dumps/`.
